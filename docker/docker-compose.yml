@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:15
+    container_name: hospitald-postgres
+    environment:
+      POSTGRES_DB: hospitald
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ../database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  stockms:
+    build: ../stock-ms
+    container_name: hospitald-stockms
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_NAME: hospitald
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+
+  orderms:
+    build: ../order-ms
+    container_name: hospitald-orderms
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_NAME: hospitald
+      DB_USER: postgres
+      DB_PASSWORD: postgres

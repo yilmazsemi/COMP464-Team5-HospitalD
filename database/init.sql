@@ -1,0 +1,134 @@
+-- ============================================
+-- Hospital-D Local Database Schema
+-- Team 5 – Client Hospital
+-- PostgreSQL
+-- ============================================
+
+-- =========================
+-- ENUM TYPES
+-- =========================
+CREATE TYPE order_priority AS ENUM ('URGENT', 'HIGH', 'NORMAL');
+CREATE TYPE order_status AS ENUM ('PENDING', 'RECEIVED', 'DELIVERED');
+CREATE TYPE event_type_enum AS ENUM (
+    'STOCK_UPDATE_SENT',
+    'INVENTORY_EVENT_PUBLISHED',
+    'ORDER_RECEIVED'
+);
+CREATE TYPE direction_enum AS ENUM ('OUTGOING', 'INCOMING');
+CREATE TYPE architecture_enum AS ENUM ('SOA', 'SERVERLESS');
+CREATE TYPE alert_type_enum AS ENUM ('LOW_STOCK', 'CRITICAL_STOCK', 'OUT_OF_STOCK');
+CREATE TYPE alert_severity_enum AS ENUM ('NORMAL', 'HIGH', 'URGENT');
+
+-- =========================
+-- 1. STOCK TABLE
+-- =========================
+CREATE TABLE stock (
+    stock_id SERIAL PRIMARY KEY,
+    hospital_id VARCHAR(50) NOT NULL DEFAULT 'Hospital-D',
+    product_code VARCHAR(50) NOT NULL DEFAULT 'PHYSIO-SALINE-500ML',
+    current_stock_units INT NOT NULL CHECK (current_stock_units >= 0),
+    daily_consumption_units INT NOT NULL CHECK (daily_consumption_units >= 0),
+    days_of_supply DECIMAL(10,2) NOT NULL,
+    reorder_threshold DECIMAL(10,2) DEFAULT 2.0,
+    max_stock_level INT NOT NULL,
+    last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Initial stock data
+INSERT INTO stock (
+    hospital_id,
+    product_code,
+    current_stock_units,
+    daily_consumption_units,
+    days_of_supply,
+    reorder_threshold,
+    max_stock_level
+) VALUES (
+    'Hospital-D',
+    'PHYSIO-SALINE-500ML',
+    80,
+    50,
+    ROUND(80.0 / 50.0, 2),
+    2.0,
+    500
+);
+
+-- =========================
+-- 2. ORDERS TABLE
+-- =========================
+CREATE TABLE orders (
+    order_id VARCHAR(100) PRIMARY KEY,
+    command_id VARCHAR(100) UNIQUE,
+    hospital_id VARCHAR(50) NOT NULL DEFAULT 'Hospital-D',
+    product_code VARCHAR(50) NOT NULL,
+    order_quantity INT NOT NULL CHECK (order_quantity > 0),
+    priority order_priority NOT NULL,
+    order_status order_status NOT NULL,
+    estimated_delivery_date TIMESTAMP,
+    actual_delivery_date TIMESTAMP,
+    warehouse_id VARCHAR(50),
+    received_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =========================
+-- 3. EVENT LOG TABLE
+-- =========================
+CREATE TABLE event_log (
+    log_id SERIAL PRIMARY KEY,
+    event_type event_type_enum NOT NULL,
+    direction direction_enum NOT NULL,
+    architecture architecture_enum NOT NULL,
+    payload TEXT,
+    status VARCHAR(20),
+    error_message TEXT,
+    latency_ms INT,
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =========================
+-- 4. CONSUMPTION HISTORY
+-- =========================
+CREATE TABLE consumption_history (
+    consumption_id SERIAL PRIMARY KEY,
+    hospital_id VARCHAR(50) NOT NULL DEFAULT 'Hospital-D',
+    product_code VARCHAR(50) NOT NULL,
+    consumption_date DATE NOT NULL,
+    units_consumed INT NOT NULL CHECK (units_consumed >= 0),
+    opening_stock INT,
+    closing_stock INT,
+    day_of_week VARCHAR(10),
+    is_weekend BOOLEAN,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =========================
+-- 5. ALERTS TABLE
+-- =========================
+CREATE TABLE alerts (
+    alert_id SERIAL PRIMARY KEY,
+    hospital_id VARCHAR(50) NOT NULL DEFAULT 'Hospital-D',
+    alert_type alert_type_enum NOT NULL,
+    severity alert_severity_enum NOT NULL,
+    current_stock INT NOT NULL,
+    daily_consumption INT NOT NULL,
+    days_of_supply DECIMAL(10,2) NOT NULL,
+    threshold DECIMAL(10,2) NOT NULL,
+    acknowledged BOOLEAN DEFAULT FALSE,
+    acknowledged_at TIMESTAMP,
+    resolved_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =========================
+-- INDEXES (FÖY UYUMLU)
+-- =========================
+CREATE INDEX idx_stock_hospital_product ON stock(hospital_id, product_code);
+CREATE INDEX idx_orders_hospital_status ON orders(hospital_id, order_status);
+CREATE INDEX idx_event_log_timestamp ON event_log(timestamp);
+CREATE INDEX idx_event_log_type ON event_log(event_type);
+CREATE INDEX idx_consumption_date_hospital ON consumption_history(consumption_date, hospital_id);
+CREATE INDEX idx_alerts_created_ack ON alerts(created_at, acknowledged);
+-- ============================================
