@@ -2,22 +2,39 @@
 -- Hospital-D Local Database Schema
 -- Team 5 – Client Hospital
 -- PostgreSQL
+-- D.1 Database Design (Föy Uyumlu)
 -- ============================================
 
 -- =========================
 -- ENUM TYPES
 -- =========================
 CREATE TYPE order_priority AS ENUM ('URGENT', 'HIGH', 'NORMAL');
-CREATE TYPE order_status AS ENUM ('PENDING', 'RECEIVED', 'DELIVERED');
+
+CREATE TYPE order_status AS ENUM (
+    'PENDING',
+    'RECEIVED',
+    'DELIVERED'
+);
+
 CREATE TYPE event_type_enum AS ENUM (
     'STOCK_UPDATE_SENT',
     'INVENTORY_EVENT_PUBLISHED',
     'ORDER_RECEIVED'
 );
+
 CREATE TYPE direction_enum AS ENUM ('OUTGOING', 'INCOMING');
+
 CREATE TYPE architecture_enum AS ENUM ('SOA', 'SERVERLESS');
-CREATE TYPE alert_type_enum AS ENUM ('LOW_STOCK', 'CRITICAL_STOCK', 'OUT_OF_STOCK');
+
+CREATE TYPE alert_type_enum AS ENUM (
+    'LOW_STOCK',
+    'CRITICAL_STOCK',
+    'OUT_OF_STOCK'
+);
+
 CREATE TYPE alert_severity_enum AS ENUM ('NORMAL', 'HIGH', 'URGENT');
+
+CREATE TYPE log_status_enum AS ENUM ('SUCCESS', 'FAILURE');
 
 -- =========================
 -- 1. STOCK TABLE
@@ -35,7 +52,7 @@ CREATE TABLE stock (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Initial stock data
+-- Initial Stock Data
 INSERT INTO stock (
     hospital_id,
     product_code,
@@ -81,7 +98,7 @@ CREATE TABLE event_log (
     direction direction_enum NOT NULL,
     architecture architecture_enum NOT NULL,
     payload TEXT,
-    status VARCHAR(20),
+    status log_status_enum NOT NULL,
     error_message TEXT,
     latency_ms INT,
     timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -125,10 +142,24 @@ CREATE TABLE alerts (
 -- =========================
 -- INDEXES (FÖY UYUMLU)
 -- =========================
-CREATE INDEX idx_stock_hospital_product ON stock(hospital_id, product_code);
-CREATE INDEX idx_orders_hospital_status ON orders(hospital_id, order_status);
-CREATE INDEX idx_event_log_timestamp ON event_log(timestamp);
-CREATE INDEX idx_event_log_type ON event_log(event_type);
-CREATE INDEX idx_consumption_date_hospital ON consumption_history(consumption_date, hospital_id);
-CREATE INDEX idx_alerts_created_ack ON alerts(created_at, acknowledged);
+CREATE INDEX idx_stock_hospital_product
+    ON stock(hospital_id, product_code);
+
+CREATE INDEX idx_orders_hospital_status
+    ON orders(hospital_id, order_status);
+
+CREATE INDEX idx_event_log_timestamp
+    ON event_log(timestamp);
+
+CREATE INDEX idx_event_log_type
+    ON event_log(event_type);
+
+CREATE INDEX idx_consumption_date_hospital
+    ON consumption_history(consumption_date, hospital_id);
+
+CREATE INDEX idx_alerts_created_ack
+    ON alerts(created_at, acknowledged);
+
+-- ============================================
+-- END OF SCHEMA
 -- ============================================
