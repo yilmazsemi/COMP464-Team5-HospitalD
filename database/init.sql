@@ -1,8 +1,7 @@
 -- ============================================
--- Hospital-D Local Database Schema
+-- Hospital-D Local Database Schema (FINAL)
 -- Team 5 – Client Hospital
--- PostgreSQL
--- D.1 Database Design (Föy Uyumlu)
+-- PostgreSQL 15+
 -- ============================================
 
 -- =========================
@@ -45,14 +44,15 @@ CREATE TABLE stock (
     product_code VARCHAR(50) NOT NULL DEFAULT 'PHYSIO-SALINE-500ML',
     current_stock_units INT NOT NULL CHECK (current_stock_units >= 0),
     daily_consumption_units INT NOT NULL CHECK (daily_consumption_units >= 0),
-    days_of_supply DECIMAL(10,2) NOT NULL,
-    reorder_threshold DECIMAL(10,2) DEFAULT 2.0,
+    days_of_supply NUMERIC(10,2) NOT NULL,
+    reorder_threshold NUMERIC(10,2) DEFAULT 2.0,
     max_stock_level INT NOT NULL,
     last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT unique_hospital_product UNIQUE (hospital_id, product_code)
 );
 
--- Initial Stock Data
+-- Initial Stock Data (D.3.2)
 INSERT INTO stock (
     hospital_id,
     product_code,
@@ -66,7 +66,7 @@ INSERT INTO stock (
     'PHYSIO-SALINE-500ML',
     80,
     50,
-    ROUND(80.0 / 50.0, 2),
+    ROUND((80.0 / 50.0)::numeric, 2),
     2.0,
     500
 );
@@ -118,7 +118,8 @@ CREATE TABLE consumption_history (
     day_of_week VARCHAR(10),
     is_weekend BOOLEAN,
     notes TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT unique_consumption_date UNIQUE (hospital_id, product_code, consumption_date)
 );
 
 -- =========================
@@ -131,8 +132,8 @@ CREATE TABLE alerts (
     severity alert_severity_enum NOT NULL,
     current_stock INT NOT NULL,
     daily_consumption INT NOT NULL,
-    days_of_supply DECIMAL(10,2) NOT NULL,
-    threshold DECIMAL(10,2) NOT NULL,
+    days_of_supply NUMERIC(10,2) NOT NULL,
+    threshold NUMERIC(10,2) NOT NULL,
     acknowledged BOOLEAN DEFAULT FALSE,
     acknowledged_at TIMESTAMP,
     resolved_at TIMESTAMP,
@@ -140,13 +141,16 @@ CREATE TABLE alerts (
 );
 
 -- =========================
--- INDEXES (FÖY UYUMLU)
+-- INDEXES
 -- =========================
 CREATE INDEX idx_stock_hospital_product
     ON stock(hospital_id, product_code);
 
 CREATE INDEX idx_orders_hospital_status
     ON orders(hospital_id, order_status);
+
+CREATE INDEX idx_orders_order_id
+    ON orders(order_id);
 
 CREATE INDEX idx_event_log_timestamp
     ON event_log(timestamp);
@@ -160,6 +164,84 @@ CREATE INDEX idx_consumption_date_hospital
 CREATE INDEX idx_alerts_created_ack
     ON alerts(created_at, acknowledged);
 
--- ============================================
--- END OF SCHEMA
--- ============================================
+-- =========================
+-- ADDITIONAL CONSTRAINTS
+-- =========================
+ALTER TABLE stock
+    ADD CONSTRAINT check_days_supply_range
+    CHECK (days_of_supply >= 0 AND days_of_supply <= 365);
+
+ALTER TABLE orders
+    ADD CONSTRAINT check_delivery_dates
+    CHECK (actual_delivery_date IS NULL OR actual_delivery_date >= received_at);
+
+ALTER TABLE alerts
+    ADD CONSTRAINT check_alert_threshold
+    CHECK (threshold > 0 AND threshold <= 30);
+
+-- =========================
+-- VIEWS (REPORTING)
+-- =========================
+
+-- Current inventory status
+CREATE VIEW v_current_inventory AS
+SELECT
+    hospital_id,
+    product_code,
+    current_stock_units,
+    daily_consumption_units,
+    days_of_supply,
+    reorder_threshold,
+    CASE
+        WHEN days_of_supply < 1.0 THEN 'CRITICAL'
+        WHEN days_of_supply < 2.0 THEN 'LOW'
+        ELSE 'SUFFICIENT'
+    END AS stock_status,
+    last_updated
+FROM stock;
+
+-- Recent orders summary
+CREATE VIEW v_recent_orders AS
+SELECT
+    order_id,
+    hospital_id,
+    order_quantity,
+    priority,
+    order_status,
+    warehouse_id,
+    received_at,
+    actual_delivery_date,
+    EXTRACT(EPOCH FROM (actual_delivery_date - received_at))/3600 AS delivery_hours
+FROM orders
+WHERE received_at >= CURRENT_DATE - INTERVAL '30 days'
+ORDER BY received_at DESC;
+
+-- Performance metrics (FIXED)
+CREATE VIEW v_performance_metrics AS
+SELECT
+    architecture,
+    event_type,
+    COUNT(*) AS total_calls,
+    SUM(CASE WHEN status = 'SUCCESS' THEN 1 ELSE 0 END) AS success_count,
+    SUM(CASE WHEN status = 'FAILURE' THEN 1 ELSE 0 END) AS failure_count,
+    ROUND(AVG(latency_ms)::numeric, 2) AS avg_latency_ms,
+    ROUND(
+        PERCENTILE_CONT(0.95)
+        WITHIN GROUP (ORDER BY latency_ms)::numeric,
+        2
+    ) AS p95_latency_ms
+FROM event_log
+WHERE latency_ms IS NOT NULL
+GROUP BY architecture, event_type;
+
+-- =========================
+-- VERIFICATION
+-- =========================
+DO $$
+BEGIN
+    RAISE NOTICE 'Schema created successfully';
+    RAISE NOTICE 'Tables: stock, orders, event_log, consumption_history, alerts';
+    RAISE NOTICE 'Indexes created';
+    RAISE NOTICE 'Views created';
+    RAISE NOTICE 'Initial stock loaded for Hospital-D';
+END $$;

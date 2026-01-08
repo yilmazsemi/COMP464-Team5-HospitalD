@@ -1,0 +1,22 @@
+# ============================================
+# OrderMS Dependencies
+# Team 5 - Hospital-D
+# ============================================
+
+# Web Framework
+flask==3.0.0
+werkzeug==3.0.1
+
+# Database
+psycopg2-binary==2.9.9
+
+# Azure Event Hub
+azure-eventhub==5.11.5
+
+# 🔴 ZORUNLU (WebSocket Transport için)
+aiohttp==3.9.1
+
+# Utilities
+python-dotenv==1.0.0
+requests==2.31.0
+python-json-logger==2.0.7

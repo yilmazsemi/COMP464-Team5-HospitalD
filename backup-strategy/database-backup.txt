@@ -1,0 +1,116 @@
+#!/bin/bash
+# ============================================
+# Hospital-D Database Backup Strategy
+# Team 5 - COMP464
+# D.2.6: Backup & Restore Procedures
+# ============================================
+
+# Configuration
+DB_NAME="hospitald"
+DB_USER="postgres"
+BACKUP_DIR="./backups"
+TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
+BACKUP_FILE="${BACKUP_DIR}/hospitald_backup_${TIMESTAMP}.sql"
+
+# Retention (keep last 7 days)
+RETENTION_DAYS=7
+
+# ============================================
+# Daily Automatic Backup
+# ============================================
+
+echo "================================================"
+echo "Hospital-D Database Backup"
+echo "Database: ${DB_NAME}"
+echo "Timestamp: ${TIMESTAMP}"
+echo "================================================"
+
+# Create backup directory if not exists
+mkdir -p ${BACKUP_DIR}
+
+# Perform backup
+echo "🔄 Starting backup..."
+pg_dump -U ${DB_USER} -F c -b -v -f ${BACKUP_FILE} ${DB_NAME}
+
+if [ $? -eq 0 ]; then
+    echo "✅ Backup completed successfully"
+    echo "📁 File: ${BACKUP_FILE}"
+    
+    # Get file size
+    SIZE=$(du -h ${BACKUP_FILE} | cut -f1)
+    echo "📊 Size: ${SIZE}"
+else
+    echo "❌ Backup failed!"
+    exit 1
+fi
+
+# ============================================
+# Cleanup Old Backups
+# ============================================
+
+echo ""
+echo "🧹 Cleaning up old backups (retention: ${RETENTION_DAYS} days)..."
+find ${BACKUP_DIR} -name "hospitald_backup_*.sql" -type f -mtime +${RETENTION_DAYS} -delete
+
+REMAINING=$(ls -1 ${BACKUP_DIR}/hospitald_backup_*.sql 2>/dev/null | wc -l)
+echo "📦 Remaining backups: ${REMAINING}"
+
+echo "================================================"
+echo "✅ Backup process completed"
+echo "================================================"
+
+# ============================================
+# Restore Procedure
+# ============================================
+# Usage: ./backup.sh restore <backup_file>
+
+if [ "$1" == "restore" ]; then
+    if [ -z "$2" ]; then
+        echo "❌ Error: Backup file not specified"
+        echo "Usage: ./backup.sh restore <backup_file>"
+        exit 1
+    fi
+    
+    RESTORE_FILE=$2
+    
+    if [ ! -f ${RESTORE_FILE} ]; then
+        echo "❌ Error: Backup file not found: ${RESTORE_FILE}"
+        exit 1
+    fi
+    
+    echo "================================================"
+    echo "Hospital-D Database Restore"
+    echo "================================================"
+    echo "⚠️  WARNING: This will drop and recreate the database!"
+    echo "📁 Restore from: ${RESTORE_FILE}"
+    read -p "Continue? (yes/no): " confirm
+    
+    if [ "$confirm" != "yes" ]; then
+        echo "❌ Restore cancelled"
+        exit 0
+    fi
+    
+    echo "🔄 Dropping database..."
+    dropdb -U ${DB_USER} ${DB_NAME}
+    
+    echo "🔄 Creating database..."
+    createdb -U ${DB_USER} ${DB_NAME}
+    
+    echo "🔄 Restoring data..."
+    pg_restore -U ${DB_USER} -d ${DB_NAME} -v ${RESTORE_FILE}
+    
+    if [ $? -eq 0 ]; then
+        echo "✅ Restore completed successfully"
+    else
+        echo "❌ Restore failed!"
+        exit 1
+    fi
+    
+    echo "================================================"
+fi
+
+# ============================================
+# Cron Job Setup (Add to crontab)
+# ============================================
+# Run daily at 2 AM:
+# 0 2 * * * /path/to/backup.sh >> /var/log/hospitald_backup.log 2>&1

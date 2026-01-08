@@ -1,3 +1,5 @@
+version: "3.9"
+
 services:
   postgres:
     image: postgres:15
@@ -28,6 +30,10 @@ services:
       DB_USER: postgres
       DB_PASSWORD: postgres
 
+      # 🔹 Azure Event Hub (Producer)
+      EVENT_HUB_CONNECTION_STRING: "Endpoint=sb://medical-supply-chain-ns.servicebus.windows.net/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=HFDW05QKieWgy3uDKmNHc2OisPdrfNvoy+AEhKCJZlw=;TransportType=AmqpWebSockets"
+      EVENT_HUB_NAME: "inventory-low-events"
+
   orderms:
     build: ../order-ms
     container_name: hospitald-orderms
@@ -39,3 +45,7 @@ services:
       DB_NAME: hospitald
       DB_USER: postgres
       DB_PASSWORD: postgres
+
+      # 🔹 Azure Event Hub (Consumer)
+      EVENT_HUB_CONNECTION_STRING: "Endpoint=sb://medical-supply-chain-ns.servicebus.windows.net/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=HFDW05QKieWgy3uDKmNHc2OisPdrfNvoy+AEhKCJZlw=;TransportType=AmqpWebSockets"
+      EVENT_HUB_NAME: "inventory-low-events"
