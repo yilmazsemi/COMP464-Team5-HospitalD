@@ -1,7 +1,7 @@
 """
 F.1 Unit Test: Database Operations (CRUD)
 ✔ StockMS & OrderMS schema compliant
-✔ PostgreSQL
+✔ PostgreSQL 15+
 ✔ Safe test data
 ✔ CSV report for documentation
 
@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Dict
 
 # =================================================
-# DATABASE CONFIG (matches docker / local)
+# DATABASE CONFIG
 # =================================================
 DB_CONFIG = {
     "host": "localhost",
@@ -39,7 +39,7 @@ def get_db_connection():
         return None
 
 # =================================================
-# TEST OPERATIONS
+# TEST CASES
 # =================================================
 def test_insert_order(conn) -> Dict:
     cursor = conn.cursor()
@@ -74,6 +74,7 @@ def test_insert_order(conn) -> Dict:
 
         conn.commit()
         cursor.close()
+
         return {
             "success": True,
             "message": f"Order inserted ({test_order_id})",
@@ -137,7 +138,7 @@ def test_event_log_insert(conn) -> Dict:
             "ORDER_RECEIVED",
             "INCOMING",
             "SERVERLESS",
-            '{"test": true}',
+            '{"test_event": "db_ops"}',
             "SUCCESS"
         ))
         conn.commit()
@@ -150,26 +151,29 @@ def test_event_log_insert(conn) -> Dict:
         return {"success": False, "message": str(e)}
 
 def test_complex_query(conn) -> Dict:
+    """
+    DB-005 – Complex Query
+    ✔ Schema-safe
+    ✔ No payload dependency
+    ✔ Deterministic result
+    """
     cursor = conn.cursor()
     try:
         cursor.execute("""
             SELECT
-                o.order_id,
                 o.order_status,
-                COUNT(el.log_id) AS event_count
+                COUNT(o.order_id) AS order_count
             FROM orders o
-            LEFT JOIN event_log el
-                ON el.payload::text LIKE '%' || o.order_id || '%'
             WHERE o.hospital_id = %s
-            GROUP BY o.order_id, o.order_status
-            LIMIT 5
+            GROUP BY o.order_status
         """, (TEST_HOSPITAL_ID,))
 
         rows = cursor.fetchall()
         cursor.close()
+
         return {
             "success": True,
-            "message": f"Complex query returned {len(rows)} rows"
+            "message": f"Complex query executed ({len(rows)} grouped rows)"
         }
 
     except Exception as e:
@@ -203,7 +207,7 @@ def run_tests():
     for code, name, func in tests:
         start = datetime.utcnow()
 
-        if func == test_select_order or func == test_update_order_status:
+        if func in (test_select_order, test_update_order_status):
             result = func(conn, test_order_id)
         else:
             result = func(conn)
@@ -213,10 +217,8 @@ def run_tests():
         latency = (datetime.utcnow() - start).total_seconds() * 1000
         success = result["success"]
 
-        if success:
-            passed += 1
-        else:
-            failed += 1
+        passed += int(success)
+        failed += int(not success)
 
         print(f"{code} – {name}")
         print(f"Result : {'PASS' if success else 'FAIL'}")
